@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Dona Mail</string>
+    <color name="brand">#0F6CBD</color>
+    <style name="AppTheme" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
