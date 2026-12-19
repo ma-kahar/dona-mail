@@ -52,7 +52,7 @@ DEFAULT_SETTINGS = {"theme": "light", "accent": "#0f6cbd", "density": "comfortab
                     "folderWidth": 250, "listWidth": 380, "preview": True, "images": False,
                     "treeCollapsed": False, "closed": [], "favourites": None, "notify": True, "lang": "en-GB",
                     "translateTo": "English", "calView": "month", "calHidden": [],
-                    "ribbonSimple": False, "showFavourites": True,
+                    "ribbonCompact": True, "showFavourites": True,
                     "scan": True, "updates": True, "junkDangerous": False, "blocked": [], "safe": [], "rules": []}
 ALL = "__all__"
 BATCH = 50
@@ -576,6 +576,11 @@ class Mailbox:
             raise
         except imaplib.IMAP4.error:
             raise LoginError(self.address)
+        # many servers name MOVE and UIDPLUS only after sign-in; without them a delete
+        # would leave the message where it was
+        status, data = conn.capability()
+        if status == "OK" and data and data[-1]:
+            conn.capabilities = tuple(data[-1].decode("ascii", "replace").upper().split())
         self.folders = self._find_folders(conn)
         self.conn = conn
 
@@ -705,7 +710,8 @@ class Mailbox:
         def work(conn):
             if not self._select(conn, label):
                 return
-            server = sorted(int(u) for u in check(conn.uid("SEARCH", "ALL"))[0].split())
+            # messages another program marked as deleted but has not removed yet are not shown
+            server = sorted(int(u) for u in check(conn.uid("SEARCH", "UNDELETED"))[0].split())
             cached = {r["uid"] for r in self.cache.run(
                 "SELECT uid FROM messages WHERE account=? AND folder=?", (self.address, label))}
             self.cache.drop(self.address, label, list(cached - set(server)))
@@ -881,8 +887,8 @@ class Mailbox:
 
     def unread(self):
         def work(conn):
-            data = check(conn.status("INBOX", "(UNSEEN)"))
-            return int(re.search(rb"UNSEEN (\d+)", data[0]).group(1))
+            check(conn.select("INBOX", readonly=True))
+            return len(check(conn.uid("SEARCH", "UNSEEN", "UNDELETED"))[0].split())
         count = self.session(work)
         reading = sum(1 for (label, _, column), on in list(self.pending.items())
                       if label == "Inbox" and column == "seen" and on)

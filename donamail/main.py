@@ -16,7 +16,7 @@ from donamail import ai, chrome, core, dav, discover, live, pim, update, winui
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 UI = ROOT / "donamail" / "ui"
-VERSION = "2.3"
+VERSION = "2.4"
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
           ".webp": "image/webp", ".bmp": "image/bmp"}
 MEDIA = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",

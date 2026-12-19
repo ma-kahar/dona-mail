@@ -165,7 +165,8 @@ class Mailbox(private val account: Account, var screening: Screening = Screening
             add(UIDFolder.FetchProfileItem.UID)
             listOf("Reply-To", "Authentication-Results", "X-Spam-Flag", "X-Spam-Status").forEach { add(it) }
         })
-        messages.map { header(folder, it as MimeMessage) }.sortedByDescending { it.date }
+        // marked as deleted by another program but not removed yet: not shown
+        messages.filterNot { it.isSet(Flags.Flag.DELETED) }.map { header(folder, it as MimeMessage) }.sortedByDescending { it.date }
     }
 
     /** The first words of each message, read without marking it as read. */

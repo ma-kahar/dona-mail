@@ -34,6 +34,8 @@ class Server:
         self.sent = []          # (recipients, raw) accepted by SMTP
         self.tokens = set()     # access tokens AUTHENTICATE accepts
         self.validity = 1
+        self.can_move = True
+        self.commands = []      # names of the UID commands received
         self.next_uid = 100
         self.live = []
         self.imap_port = self._serve(self._imap_handler())
@@ -98,7 +100,9 @@ class Server:
                     tag, cmd, *rest = line.split(" ", 2)
                     rest, cmd = (rest[0] if rest else ""), cmd.upper()
                     if cmd == "CAPABILITY":
-                        self.put("* CAPABILITY IMAP4rev1 MOVE UIDPLUS IDLE")
+                        # like Dovecot: MOVE and UIDPLUS are only named once signed in
+                        extra = " MOVE UIDPLUS" if folders is not None and outer.can_move else ""
+                        self.put("* CAPABILITY IMAP4rev1 IDLE" + extra)
                     elif cmd == "IDLE":
                         self.put("+ idling")
                         count = len(folders[box])
@@ -149,6 +153,14 @@ class Server:
             def uid(self, folders, messages, rest, data):
                 sub, _, args = rest.partition(" ")
                 sub = sub.upper()
+                outer.commands.append(sub)
+                if sub == "SEARCH" and args.startswith("UNSEEN"):
+                    self.put("* SEARCH " + " ".join(str(u) for u, v in messages.items()
+                                                     if not {"\\Seen", "\\Deleted"} & v[0]))
+                    return
+                if sub == "SEARCH" and args == "UNDELETED":
+                    self.put("* SEARCH " + " ".join(str(u) for u, v in messages.items() if "\\Deleted" not in v[0]))
+                    return
                 if sub == "SEARCH" and args.startswith("UID "):
                     low = int(args[4:].split(":")[0])
                     self.put("* SEARCH " + " ".join(str(u) for u in messages if u >= low))

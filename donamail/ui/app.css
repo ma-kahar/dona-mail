@@ -378,3 +378,71 @@ dialog.account { width:640px; }
 .serverBox summary { cursor:pointer; color:var(--accent); font-weight:600; }
 .serverBox .servers { margin-top:8px; }
 .bar.center { justify-content:center; flex-wrap:wrap; }
+
+
+/* ---------- the look of the new Outlook ---------- */
+header { background:var(--canvas); color:var(--ink); height:48px; }
+header button, header button svg { color:var(--ink); }
+header button:hover { background:var(--hover); }
+header .windowButtons button.close:hover { background:#c42b1c; color:#fff; }
+.brand { font-size:14px; }
+.logo { width:26px; height:26px; background:var(--accent); color:#fff; }
+#searchForm { border:1px solid var(--line); border-radius:17px; height:32px; box-shadow:0 1px 2px #0000000d; }
+#searchForm:focus-within { border-color:var(--accent); }
+.dragButtons button { color:var(--ink); }
+.dragButtons button:hover { background:var(--hover); }
+.dragButtons button:last-child:hover { color:#fff; }
+
+#rail button { position:relative; }
+#rail button.on { background:none; color:var(--accent); }
+#rail button.on::before { content:""; position:absolute; left:-6px; top:8px; bottom:8px; width:3px; border-radius:2px; background:var(--accent); }
+
+#ribbon.simple .ribbon { align-items:center; flex-wrap:wrap; row-gap:2px; padding:4px 6px; }
+#ribbon.simple .ribbon .items button { font-size:12.5px; gap:5px; padding:4px 5px; }
+#ribbon.simple .ribbon .group { padding:0 3px; }
+#ribbon.simple .ribbon .items svg { width:17px; height:17px; }
+
+#tree { padding:10px 6px; }
+.node { font-size:13px; min-height:28px; border-radius:4px; }
+.node.heading { font-size:13px; color:var(--ink); font-weight:600; }
+.node .chevron { width:12px; text-align:center; font-size:16px; line-height:1; }
+.node .chevron.open { rotate:90deg; }
+.node.child, #tree .node.heading ~ .node:not(.account) { padding-left:32px; }
+.node.account { font-weight:400; margin-top:6px; }
+.node.account .avatar { display:none; }
+aside.mini .node.account .avatar { display:flex; }
+aside.mini #tree .node:not(.account) { padding-left:0; }
+.node b { font-weight:600; }
+
+.listHead { padding:8px 14px; min-height:48px; }
+.listHead h2 { font-size:15px; }
+.group { padding:6px 14px; background:var(--pane); border-bottom:1px solid var(--line); color:var(--ink); }
+.group::before { content:"›"; display:inline-block; rotate:90deg; font-size:15px; margin-right:10px; color:var(--grey); }
+.ribbon .group { background:none; border-bottom:0; }
+.ribbon .group::before { content:none; }
+.row { grid-template-columns:minmax(0,1fr) auto; column-gap:10px; padding:var(--row) 14px var(--row) 22px; border-left-width:4px; }
+.row .avatar { display:none; }
+.row .who, .row .subject, .row .preview { grid-column:1; }
+.row .preview { grid-column:1 / span 2; }
+.row .marks, .row .when { grid-column:2; justify-self:end; }
+.row .who { font-size:15px; }
+.row .subject { font-size:12.5px; }
+.row.unread .who { font-weight:400; }
+.row.unread .subject { font-weight:700; }
+.row.on { background:color-mix(in srgb, var(--ink) 11%, var(--bg)); }
+
+.message { padding:16px 24px; }
+.message h1 { font-size:18px; font-weight:400; margin-bottom:12px; }
+.aiCard { border:1px solid var(--line); border-radius:8px; background:var(--pane); padding:10px 14px; margin-bottom:14px; }
+.aiTitle { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; margin-bottom:8px; }
+.aiTitle svg { color:#8764b8; }
+.aiCard .aiBar { margin:0; }
+.card { padding-top:4px; }
+.cardEnd { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+.replies { display:flex; gap:2px; }
+.replies button { color:#8764b8; }
+.replies button:last-child { color:var(--accent); }
+
+#status { flex:none; font-size:12px; color:var(--grey); padding:3px 12px; border-top:1px solid var(--line); background:var(--canvas); min-height:23px; white-space:pre; }
+.noAccount #status { visibility:hidden; }
+#work { padding-bottom:6px; }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4 (19 December 2026)
+
+### Fixed
+- Deleted messages no longer come back. On servers that only announce "move" after sign-in, a delete
+  copied the message to Deleted Items and left the original in place. Android hides such messages too.
+
+### New look, closer to Outlook
+- One-line toolbar, "All Accounts" folders with accounts listed by address, a message list without
+  pictures, reply buttons beside the date, and item and unread counts along the bottom
+
 ## 2.3 (19 December 2026)
 
 ### New

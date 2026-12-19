@@ -144,6 +144,21 @@ class MailTests(unittest.TestCase):
         self.core.act(ALEX, "Trash", self.second, "delete")
         self.assertEqual(self.server.account(ALEX)["Trash"], {})
 
+    def test_delete_uses_what_the_server_offers_after_sign_in(self):
+        self.inbox()
+        self.core.act(ALEX, "Inbox", self.first, "delete")
+        self.assertIn("MOVE", self.server.commands)
+        self.assertNotIn(self.first, self.server.account(ALEX)["INBOX"])
+        self.assertIn(self.first, self.server.account(ALEX)["Trash"])
+
+    def test_deleted_mail_stays_gone_on_a_server_that_cannot_move(self):
+        self.server.can_move = False
+        self.inbox()
+        self.core.act(ALEX, "Inbox", self.first, "delete")
+        self.assertIn(self.first, self.server.account(ALEX)["Trash"])
+        self.assertEqual([r["uid"] for r in self.inbox()["rows"]], [self.second])
+        self.assertEqual(self.core.unread()[ALEX], 1)
+
     def test_search(self):
         self.assertEqual([r["uid"] for r in self.inbox(query="Visa")["rows"]], [self.second])
 

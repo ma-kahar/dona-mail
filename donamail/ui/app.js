@@ -60,7 +60,7 @@ const PATHS = {
 
 const S = {
   accounts: [], providers: [], settings: {}, folders: {}, unread: {}, open: {}, account: ALL, folder: "Inbox",
-  query: "", limit: PAGE, rows: [], total: 0, current: null, selected: new Set(), draft: null, filter: "all",
+  query: "", limit: PAGE, rows: [], total: 0, current: null, gone: new Set(), selected: new Set(), draft: null, filter: "all",
   request: 0, signedIn: false, view: "mail", contacts: [],
 };
 const $ = (id) => document.getElementById(id);
@@ -395,7 +395,7 @@ function applySettings() {
   side.style.width = s.treeCollapsed ? "58px" : `${s.folderWidth}px`;
   $("listPane").style.width = `${s.listWidth}px`;
   $("content").className = s.pane;
-  $("ribbon").classList.toggle("simple", s.ribbonSimple);
+  $("ribbon").classList.toggle("simple", s.ribbonCompact);
   for (const b of document.querySelectorAll("[data-state]")) {
     const [name, value] = b.dataset.state.split(":");
     b.classList.toggle("on", String(s[name]) === value);
@@ -449,7 +449,7 @@ async function openSettings(tab = "Layout", address = null) {
       ...choice("Reading pane", "pane", [["right", "On the right"], ["bottom", "At the bottom"], ["off", "Hidden"]]),
       ...choice("Spacing", "density", [["comfortable", "Comfortable"], ["compact", "Compact"]]),
       ...check("Preview text", "preview"),
-      ...check("Show Favourites", "showFavourites"),
+      ...check("Show All Accounts folders", "showFavourites"),
       ...check("Check for new versions", "updates")),
     el("p", { className: "small", textContent: "Drag the gaps between the columns to change their width." })];
   };
@@ -532,7 +532,7 @@ async function openSettings(tab = "Layout", address = null) {
 
 // ---------- folders ----------
 
-const DEFAULT_FAVOURITES = ["Inbox", "Sent", "Drafts", "Trash"].map((label) => [ALL, label]);
+const DEFAULT_FAVOURITES = ["Inbox", "Drafts", "Archive", "Sent", "Trash", "Junk"].map((label) => [ALL, label]);
 const favourites = () => S.settings.favourites || DEFAULT_FAVOURITES;
 const isFavourite = (account, label) => favourites().some((f) => f[0] === account && f[1] === label);
 
@@ -549,7 +549,7 @@ function treeNode({ account, label = null, text, className = "", count, onclick,
   if (label !== null) {
     node.oncontextmenu = (event) => {
       event.preventDefault();
-      menu(node, [[isFavourite(account, label) ? "Remove from Favourites" : "Add to Favourites", () => toggleFavourite(account, label), "star"]]);
+      menu(node, [[isFavourite(account, label) ? "Remove from All Accounts" : "Add to All Accounts", () => toggleFavourite(account, label), "star"]]);
       event.stopPropagation();
     };
   }
@@ -566,45 +566,43 @@ function section(id, text, extra) {
   const closed = S.settings.closed.includes(id);
   const head = el("button", { className: "node heading", title: `${closed ? "Show" : "Hide"} ${text}`,
     onclick: () => setting({ closed: closed ? S.settings.closed.filter((x) => x !== id) : [...S.settings.closed, id] }).then(drawTree) },
-    el("span", { className: "chevron", textContent: closed ? "▸" : "▾" }), el("span", { className: "label", textContent: text }),
+    el("span", { className: `chevron${closed ? "" : " open"}`, textContent: "›" }), el("span", { className: "label", textContent: text }),
     closed && extra ? el("b", { textContent: extra }) : null);
   return [head, !closed];
 }
 
 function drawTree() {
+  if (S.signedIn && !S.loading && !S.selected.size) showCounts();      // the counts along the bottom follow
   const tree = $("tree");
   const total = Object.values(S.unread).reduce((a, b) => a + b, 0);
   const extra = (account) => S.folders[account] || [];
   const nameOf = (account, label) => NAMES[label] || extra(account).find((f) => f.key === label)?.name || label.slice(2);
-  const [favHead, favOpen] = section("fav", "Favourites");
+  const [favHead, favOpen] = section("fav", "All Accounts");
   favHead.oncontextmenu = (event) => {
     event.preventDefault();
     event.stopPropagation();
-    menu(favHead, [["Hide Favourites", () => { setting({ showFavourites: false }); toast("Favourites hidden. Show them again from the View tab or Settings."); }, "star"]]);
+    menu(favHead, [["Hide All Accounts", () => { setting({ showFavourites: false }); toast("All Accounts hidden. Show it again from the View tab or Settings."); }, "star"]]);
   };
   tree.replaceChildren(...(S.settings.showFavourites ? [favHead] : []));
   if (S.settings.showFavourites && favOpen) {
     for (const [account, label] of favourites()) {
       const owner = accountOf(account);
       if (account !== ALL && !owner) continue;
-      const text = account !== ALL ? `${nameOf(account, label)} · ${owner.name}` : label === "Inbox" ? "All inboxes" : `All ${nameOf(account, label).toLowerCase()}`;
+      const text = account !== ALL ? `${nameOf(account, label)} · ${owner.name}` : nameOf(account, label);
       tree.append(treeNode({ account, label, text, count: label === "Inbox" ? (account === ALL ? total : S.unread[account]) : 0,
         onclick: () => choose(account, label), lead: icon(FOLDER_ICONS[label] || "folder") }));
     }
   }
-  const [accHead, accOpen] = section("accounts", "Accounts", total);
-  tree.append(accHead);
-  if (!accOpen) return;
   for (const account of S.accounts) {
     const open = S.open[account.address] ?? account.address === S.account;
-    const head = treeNode({ account: account.address, text: account.name, className: "account", count: S.unread[account.address],
+    const head = treeNode({ account: account.address, text: account.address, className: "account", count: S.unread[account.address],
       onclick: () => { S.open[account.address] = !open; drawTree(); }, lead: avatar(account.name, account.photo, "mini") });
     head.oncontextmenu = (event) => {
       event.preventDefault();
       event.stopPropagation();
       menu(head, [["Account settings", () => openSettings("Profile", account.address), "gear"], ["Signature", () => openSettings("Signatures", account.address), "pen"]]);
     };
-    head.append(el("span", { className: "chevron", textContent: open ? "▾" : "▸" }));
+    head.prepend(el("span", { className: `chevron${open ? " open" : ""}`, textContent: "›" }));
     tree.append(head);
     if (!open) continue;
     const folders = [...Object.keys(NAMES).map((key) => ({ key, name: NAMES[key] })), ...extra(account.address)];
@@ -718,7 +716,8 @@ async function load(quiet = false) {
   const request = ++S.request, args = [S.account, S.folder, S.limit, S.query];
   if (!S.signedIn) return drawList();
   const show = async (result) => {
-    let rows = result.rows;
+    // a list asked for before a delete finished must not bring the message back
+    let rows = result.rows.filter((r) => !S.gone.has(key(r)));
     if (S.folder === "Drafts" && !S.query) rows = [...(await api("drafts", S.account)).map(draftRow), ...rows];
     if (request !== S.request) return false;
     S.rows = rows;
@@ -735,7 +734,7 @@ async function load(quiet = false) {
     const result = await api("list", ...args, true);
     S.loading = false;
     if (!(await show(result))) return;
-    $("status").textContent = S.total > S.rows.length ? `${S.rows.length} of ${S.total} messages` : `${S.rows.length} message(s)`;
+    showCounts();
     $("banner").textContent = result.errors.join("  ");
     $("banner").hidden = !result.errors.length;
     S.folders = await api("folders");
@@ -747,6 +746,13 @@ async function load(quiet = false) {
     $("status").textContent = "";
     fail(error);
   }
+}
+
+// the line along the bottom of the window
+function showCounts() {
+  const unread = S.folder !== "Inbox" ? S.rows.filter((r) => !r.seen).length
+    : S.account === ALL ? Object.values(S.unread).reduce((a, b) => a + b, 0) : S.unread[S.account] || 0;
+  $("status").textContent = `Items: ${(S.total || S.rows.length).toLocaleString("en-GB")}     Unread: ${unread}`;
 }
 
 function loadContacts() {
@@ -803,6 +809,7 @@ async function countUnread() {
   try {
     S.unread = await api("unread");
     drawTree();
+    if (S.signedIn) showCounts();
   } catch (error) { fail(error); }
 }
 
@@ -909,11 +916,15 @@ function drawReader(message) {
   const notice = message.blocked ? el("div", { className: "notice" }, `${message.blocked} picture(s) from the internet were not loaded, to protect your privacy.`,
     btn("Load pictures", () => openRow(row, true), { className: "ghost" })) : null;
   const small = (name, title, mode) => btn("", () => compose(mode), { name, title });
+  const sent = lines.lastChild;          // the date sits under the reply buttons, at the right
   reader.replaceChildren(el("div", { className: "message" },
     $("content").classList.contains("off") ? btn("‹ Back to list", () => { S.current = null; drawList(); drawReader(); }, { className: "ghost" }) : null,
     el("h1", { textContent: message.subject }),
-    el("div", { className: "card" }, face(from), lines, small("reply", "Reply", "reply"), small("replyAll", "Reply all", "replyall"), small("forward", "Forward", "forward")),
-    securityBar(row, message.security), chips, aiBar(row, from), notice, mailFrame(message.html, message.remote, message.security?.links)));
+    el("div", { className: "aiCard" }, el("div", { className: "aiTitle" }, icon("spark"), el("span", { textContent: "Assistant" })), aiBar(row, from)),
+    securityBar(row, message.security),
+    el("div", { className: "card" }, face(from), lines,
+      el("div", { className: "cardEnd" }, el("div", { className: "replies" }, small("reply", "Reply", "reply"), small("replyAll", "Reply all", "replyall"), small("forward", "Forward", "forward")), sent)),
+    chips, notice, mailFrame(message.html, message.remote, message.security?.links)));
 }
 
 async function act(action, target = null, chosen = null) {
@@ -928,6 +939,7 @@ async function act(action, target = null, chosen = null) {
   const moves = ["delete", "archive", "junk", "move"].includes(action);
   const done = new Set(rows.map(key));
   if (moves) {
+    done.forEach((id) => S.gone.add(id));
     const reading = done.has(key(S.current));
     S.rows = S.rows.filter((r) => !done.has(key(r)));
     S.total = Math.max(0, S.total - done.size);
@@ -947,7 +959,11 @@ async function act(action, target = null, chosen = null) {
   drawList();
   try {
     await api("act", rows.map((r) => [r.account, r.folder, r.uid]), action, target);
-  } catch (error) { load(true); return fail(error); }
+  } catch (error) {
+    done.forEach((id) => S.gone.delete(id));
+    load(true);
+    return fail(error);
+  }
   countUnread();
 }
 
@@ -1210,7 +1226,7 @@ const COMMANDS = {
   toggleCompact: () => setting({ density: S.settings.density === "compact" ? "comfortable" : "compact" }),
   toggleFavourites: () => setting({ showFavourites: !S.settings.showFavourites }),
   toggleDark: () => setting({ theme: S.settings.theme === "dark" ? "light" : "dark" }),
-  ribbonSize: () => setting({ ribbonSimple: !S.settings.ribbonSimple }),
+  ribbonSize: () => setting({ ribbonCompact: !S.settings.ribbonCompact }),
   newFolder: async () => {
     if (S.account === ALL) return toast("First click a folder of the account that should get the new folder.");
     const name = input({ required: true });

@@ -204,18 +204,18 @@ def check():
         click("header [data-do=toggleTree]")
         wait("document.querySelector('aside').offsetWidth > 150", "and widens again")
         js("[...document.querySelectorAll('.node.heading')][0].click()")
-        wait("![...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'All inboxes')",
+        wait("!document.querySelector('#tree .node:not(.heading):not(.account):not(.child)')",
              "favourites can be hidden")
         js("[...document.querySelectorAll('.node.heading')][0].click()")
-        wait("[...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'All inboxes')",
+        wait("!!document.querySelector('#tree .node:not(.heading):not(.account):not(.child)')",
              "and shown again")
 
         click("[data-tab=view]")
         click("[data-do=toggleFavourites]")
-        wait("![...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'Favourites')",
+        wait("![...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'All Accounts')",
              "Favourites can be removed altogether")
         click("[data-do=toggleFavourites]")
-        wait("[...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'Favourites')",
+        wait("[...document.querySelectorAll('#tree .node .label')].some(n => n.textContent === 'All Accounts')",
              "and brought back")
         click("[data-tab=home]")
 
@@ -389,7 +389,7 @@ def check():
         click("[data-tab=home]")
         shot("ribbon.png")
         click("[data-do=ribbonSize]")
-        wait("document.getElementById('ribbon').classList.contains('simple')", "the ribbon can be made small")
+        wait("!document.getElementById('ribbon').classList.contains('simple')", "the ribbon can be made tall again")
         click("[data-do=ribbonSize]")
 
         # signatures
