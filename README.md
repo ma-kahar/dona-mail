@@ -8,6 +8,8 @@ with us.
 **[Download for Windows](https://github.com/ma-kahar/dona-mail/releases/latest)** ·
 [What's new](CHANGELOG.md) · [Report a problem](https://github.com/ma-kahar/dona-mail/issues)
 
+There is also a [native Android app](#android), not yet on Google Play.
+
 ![Dona Mail inbox with unified folders and reading pane](docs/screenshots/inbox.png)
 
 ## Why Dona Mail
@@ -70,6 +72,22 @@ The installer is not code-signed yet, so Windows SmartScreen may show a warning:
 | Gmail, Yahoo, iCloud | Yes | An app password |
 | Outlook.com, Hotmail, most Microsoft 365 | No | Microsoft no longer accepts passwords over IMAP |
 
+## Android
+
+A native Kotlin app for Android 8 and newer, in [`android/`](android). It is not on Google Play yet and
+there is no ready-made APK to download. So far it has been tested on an emulator only.
+
+| Inbox | Scam warning | Dark mode |
+|---|---|---|
+| ![Android inbox with several messages](android/play/screenshots/1-inbox.png) | ![Android warning on a phishing email](android/play/screenshots/2-scam-warning.png) | ![Android inbox in dark mode](android/play/screenshots/5-dark.png) |
+
+*All names and messages in the pictures are invented.*
+
+It has several accounts with one combined inbox, folders, search, reply and forward, attachments,
+new-mail notifications (checked about every 15 minutes) and the same scam and link warnings. It has no
+calendar, contacts, HTML compose or AI features. See its [privacy policy](PRIVACY.md) and, to build
+it, [PUBLISH.md](android/PUBLISH.md).
+
 ## Privacy
 
 Dona Mail has no server of its own and collects nothing. Your mail goes only to your mail provider.
@@ -94,6 +112,8 @@ python tests/window_check.py shots      # opens the real window against a practi
 python tools/screenshots.py             # remakes the pictures above with invented data
 .\build.ps1                             # needs Inno Setup 6
 ```
+
+The Android app is built separately: see [PUBLISH.md](android/PUBLISH.md).
 
 ## Licence
 
