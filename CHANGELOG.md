@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3 (19 December 2026)
+
+### New
+- A welcome screen on first start; the inbox opens once an email account has been added
+
 ## 2.2 (19 December 2026)
 
 ### Faster

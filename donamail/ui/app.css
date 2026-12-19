@@ -156,6 +156,16 @@ dialog:modal { inset:48px 0 0 0; max-height:calc(100vh - 72px); }
 #update { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--pale); padding:6px 14px; border-radius:8px; margin-bottom:8px; flex:none; }
 #update[hidden] { display:none; }
 #update span { margin-right:auto; font-weight:600; }
+#welcome { position:fixed; inset:48px 0 0 0; z-index:5; overflow:auto; display:flex; background:var(--bg); color:var(--ink); padding:24px; }
+#welcome[hidden] { display:none; }
+.welcomeCard { margin:auto; max-width:440px; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+.welcomeCard h1 { margin:6px 0 0; font-size:28px; font-weight:600; }
+.welcomeCard p { margin:0; color:var(--grey); }
+.welcomeCard ul { list-style:none; margin:8px 0; padding:0; display:flex; flex-direction:column; gap:10px; text-align:left; }
+.welcomeCard li { display:flex; align-items:center; gap:10px; }
+.welcomeCard li svg { width:18px; height:18px; color:var(--accent); }
+.welcomeCard .primary { padding:11px 28px; font-size:15px; }
+.noAccount #searchForm, .noAccount header [data-do=settings], .noAccount header [data-do=toggleTree] { visibility:hidden; }
 .lookup { margin:-6px 0 0; }
 /* short screens: keep the form itself in view */
 @media (max-height:760px) {

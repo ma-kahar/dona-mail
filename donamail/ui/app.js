@@ -1286,7 +1286,7 @@ for (const split of document.querySelectorAll(".split")) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if ($("dialog").open) return;
+  if ($("dialog").open || !S.accounts.length) return;
   if (event.key === "Escape") { $("menu").hidden = true; $("viewer").hidden = true; $("viewer").replaceChildren(); return; }
   if (S.view !== "mail") return;
   const active = document.activeElement;
@@ -1321,6 +1321,15 @@ async function loadState() {
   Object.assign(S, { version: state.version, accounts: state.accounts, providers: state.providers, domains: state.domains, settings: state.settings, signedIn: state.signedIn });
   applySettings();
   drawTree();
+  welcome();
+}
+
+// Nothing behind the welcome screen can be used until there is an account.
+function welcome() {
+  const none = !S.accounts.length;
+  $("welcome").hidden = !none;
+  $("shell").inert = none;
+  document.body.classList.toggle("noAccount", none);
 }
 
 // The engine reports new mail and reminders as they happen.
@@ -1353,7 +1362,6 @@ async function start() {
   drawReader();
   if (S.signedIn) refresh();
   else if (S.accounts.length) askPassword();
-  else addAccount();
   api("watch").catch(fail);
   listen();
   checkUpdates();
