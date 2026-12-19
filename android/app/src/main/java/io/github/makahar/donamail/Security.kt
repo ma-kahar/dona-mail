@@ -107,9 +107,17 @@ object Security {
         }
     }
 
+    /** Is the address, or its whole domain ("@example.com"), in a blocked or trusted list? */
+    fun listed(address: String, entries: List<String>): Boolean {
+        val value = address.lowercase()
+        return entries.any { value == it || it.startsWith("@") && value.endsWith(it) }
+    }
+
     fun analyse(
         name: String, address: String, replyTo: String = "", subject: String = "", html: String = "", text: String = "",
         files: List<String> = emptyList(), auth: String = "unknown", spam: Boolean = false, own: Set<String> = emptySet(),
+        safe: List<String> = emptyList(), blocked: List<String> = emptyList(),
+        known: Map<String, Set<String>> = emptyMap(), scan: Boolean = true,
     ): Verdict {
         val from = address.trim().lowercase()
         val domain = if ('@' in from) domainOf(from.substringAfterLast('@')) else ""
@@ -120,9 +128,12 @@ object Security {
         if (auth == "failed") flag("danger", "The sender could not be verified: ${domain.ifEmpty { "the domain" }} did not send this message. It may be forged.")
         if (auth == "weak") flag("caution", "The server this came from is not one the sender's domain allows.")
 
+        if (!scan) return Verdict("", spam || listed(from, blocked), emptyList(), emptyMap())
+        val trusted = listed(from, safe)
         val shown = Regex("[\\w.+-]+@[\\w-]+\\.[\\w.-]+").find(name)?.value
         if (shown != null && shown.lowercase() != from) flag("danger", "The name shows $shown but the message is from $from.")
-        val fake = lookalike(domain, own.map { domainOf(it.substringAfterLast('@')) }.toSet())
+        val familiar = (own + known.values.flatten()).map { domainOf(it.substringAfterLast('@')) }.toSet()
+        val fake = lookalike(domain, familiar)
         if (fake.isNotEmpty()) flag("danger", "The sender's domain $domain imitates $fake.")
         val words = Regex("[a-z]+").findAll(name.lowercase()).map { it.value }.toSet()
         val squashed = name.lowercase().filter { it in 'a'..'z' }
@@ -132,6 +143,9 @@ object Security {
         }
         if ('@' in replyTo && domainOf(replyTo.substringAfterLast('@').trimEnd('>')) != domain)
             flag("caution", "A reply would go to a different address: $replyTo.")
+
+        val theirs = known[name.lowercase().trim().replace(Regex("\\s+"), " ")]
+        if (theirs != null && from !in theirs && from !in own) flag("caution", "You know $name, but this is not their usual address.")
 
         var hasLink = Regex("https?://").containsMatchIn(text)
         if (html.isNotEmpty()) {
@@ -150,7 +164,12 @@ object Security {
             if (ending in programs) flag("danger", "The attachment $it is a program. Do not run it.")
             else if (ending in risky) flag("caution", "The attachment $it can hold a fake sign-in page or macros.")
         }
+        if (trusted) {          // you vouch for the sender: only what the server or a file says still counts
+            reasons.keys.removeAll { !it.startsWith("The sender could not be verified") && !it.startsWith("The attachment") &&
+                !it.startsWith("It speaks of new bank") }
+            links.clear()
+        }
         val level = if ("danger" in reasons.values) "danger" else if (reasons.isNotEmpty()) "caution" else ""
-        return Verdict(level, spam, reasons.entries.sortedBy { if (it.value == "danger") 0 else 1 }.map { it.key }, links)
+        return Verdict(level, spam || listed(from, blocked), reasons.entries.sortedBy { if (it.value == "danger") 0 else 1 }.map { it.key }, links)
     }
 }

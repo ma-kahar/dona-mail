@@ -10,7 +10,12 @@ Simple email for any IMAP mailbox, with scam and fake link warnings. No ads.
 Dona Mail is a clean, fast email app for your own mailbox. It connects straight from your phone to your mail server: no account with us, no ads, no tracking.
 
 • Any mailbox with IMAP and SMTP, including your own domain
+• Server settings found from your email address
 • Several accounts and one combined inbox
+• Formatting, signature designs and pictures in your messages
+• Calendar and contacts, with CalDAV and CardDAV sync
+• Filters, blocked senders, swipe actions
+• Optional AI help and grammar check with your own key
 • Warnings for forged senders, links that hide where they go, and risky attachments
 • Pictures in messages stay blocked until you choose to load them
 • Read, reply, forward, attach files, search, move to junk, delete

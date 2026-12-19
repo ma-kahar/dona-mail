@@ -86,9 +86,11 @@ there is no ready-made APK to download. So far it has been tested on an emulator
 
 *All names and messages in the pictures are invented.*
 
-It has several accounts with one combined inbox, folders, search, reply and forward, attachments,
-new-mail notifications (checked about every 15 minutes) and the same scam and link warnings. It has no
-calendar, contacts, HTML compose or AI features. See its [privacy policy](PRIVACY.md) and, to build
+It finds the server settings from your address and has several accounts with a combined inbox, folders,
+server search, swipe actions, formatted writing, designed signatures, filters, blocked and trusted senders,
+attachments, a calendar and contacts with CalDAV/CardDAV sync, optional AI help and grammar check with your
+own key, new-mail notifications (checked about every 15 minutes) and the same scam and link warnings.
+The pictures above show the earlier design. See its [privacy policy](PRIVACY.md) and, to build
 it, [PUBLISH.md](android/PUBLISH.md).
 
 ## Privacy
