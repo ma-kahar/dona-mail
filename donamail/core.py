@@ -53,9 +53,13 @@ DEFAULT_SETTINGS = {"theme": "light", "accent": "#0f6cbd", "density": "comfortab
                     "treeCollapsed": False, "closed": [], "favourites": None, "notify": True, "lang": "en-GB",
                     "translateTo": "English", "calView": "month", "calHidden": [],
                     "ribbonSimple": False, "showFavourites": True,
-                    "scan": True, "junkDangerous": False, "blocked": [], "safe": [], "rules": []}
+                    "scan": True, "updates": True, "junkDangerous": False, "blocked": [], "safe": [], "rules": []}
 ALL = "__all__"
 BATCH = 50
+HEAD = 16384                    # how much of each message the list reads; smaller ones are complete
+AHEAD = 40                      # recent messages downloaded before they are opened
+AHEAD_SIZE = 2_000_000          # larger ones wait for a click
+IDLE_LIMIT = 4 * 60             # a connection left this long may be dead without saying so
 
 APP_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
            else Path(__file__).resolve().parent.parent)
@@ -507,8 +511,22 @@ class Mailbox:
         self.lock = threading.RLock()
         self.conn = None
         self.folders = {}
+        self.used = 0                   # when the connection last answered
+        self.pending = {}               # (folder, uid, column) -> a mark the server has not confirmed yet
+        self.selected = None            # reader only: the folder open on its connection
+        self._reader = None
+        self.ahead = threading.Lock()   # one download-ahead at a time
+        self.marking = []               # marks on their way to the server
+
+    def reader(self):
+        """A second connection for opening messages, so a click never waits behind a list update."""
+        if self._reader is None:
+            self._reader = Mailbox(self.address, self.name, self.passwords, self.cache, self.profile, self.shared)
+        return self._reader
 
     def disconnect(self):
+        if self._reader:
+            self._reader.disconnect()
         conn, self.conn = self.conn, None
         if conn:
             try:
@@ -612,11 +630,15 @@ class Mailbox:
             attempts = 2 if retry else 1
             for attempt in range(attempts):
                 try:
+                    if self.conn is not None and time.monotonic() - self.used > IDLE_LIMIT:
+                        self._abandon()         # waiting on a silently closed connection takes half a minute
                     if self.conn is None:
                         self._connect()
                     elif not retry:
                         self.conn.noop()       # find a dead connection before an unrepeatable step
-                    return work(self.conn)
+                    result = work(self.conn)
+                    self.used = time.monotonic()
+                    return result
                 except (imaplib.IMAP4.abort, OSError):
                     self.conn = None
                     if attempt == attempts - 1:
@@ -629,6 +651,14 @@ class Mailbox:
                         raise MailError(OFFLINE)
                 except imaplib.IMAP4.error as error:
                     raise MailError(f"The mail server reported a problem: {error}")
+
+    def _abandon(self):
+        """Close without a goodbye, which a dead connection would never answer."""
+        conn, self.conn = self.conn, None
+        try:
+            conn.shutdown()
+        except (AttributeError, imaplib.IMAP4.error, OSError):
+            pass
 
     def _select(self, conn, label, readonly=True):
         if label not in self.folders:
@@ -647,7 +677,7 @@ class Mailbox:
     def _store_headers(self, conn, label, uids):
         for start in range(0, len(uids), BATCH):
             chunk = ",".join(str(u) for u in uids[start:start + BATCH])
-            data = check(conn.uid("FETCH", chunk, "(UID FLAGS BODY.PEEK[]<0.16384>)"))
+            data = check(conn.uid("FETCH", chunk, f"(UID FLAGS BODY.PEEK[]<0.{HEAD}>)"))
             rows = []
             for i, part in enumerate(data):
                 if not isinstance(part, tuple):
@@ -664,6 +694,8 @@ class Mailbox:
                 except (LookupError, ValueError):
                     about["html"] = ""
                 about["files"] = [f.get_filename() for f in msg.walk() if f.get_filename()][:20]
+                if len(part[1]) < HEAD:          # the whole message: keep it, it opens without the server
+                    self._keep(label, uid, part[1])
                 rows.append((self.address, label, uid, b"\\Seen" in meta, b"\\Flagged" in meta, when,
                              self.cache.pack([sender, to, subject, preview, about])))
             self.cache.many("INSERT OR REPLACE INTO messages VALUES(?,?,?,?,?,?,?)", rows)
@@ -684,8 +716,10 @@ class Mailbox:
                     line = line[0] if isinstance(line, tuple) else line
                     found = re.search(rb"UID (\d+)", line or b"")
                     if found and int(found.group(1)) in kept:
-                        flags.append((b"\\Seen" in line, b"\\Flagged" in line, self.address, label,
-                                      int(found.group(1))))
+                        uid = int(found.group(1))
+                        flags.append((self.pending.get((label, uid, "seen"), b"\\Seen" in line),
+                                      self.pending.get((label, uid, "flagged"), b"\\Flagged" in line),
+                                      self.address, label, uid))
                 self.cache.many("UPDATE messages SET seen=?, flagged=? "
                                 "WHERE account=? AND folder=? AND uid=?", flags)
             newest = server[-want:]
@@ -708,25 +742,95 @@ class Mailbox:
             return found
         return self.session(work)
 
+    def _keep(self, label, uid, raw):
+        self.cache.run("INSERT OR REPLACE INTO bodies VALUES(?,?,?,?)",
+                       (self.address, label, uid, self.cache.lock_up(raw)))
+
+    def _download(self, label, uid):
+        """Runs on the reader connection, which keeps its folder open between clicks."""
+        def work(conn):
+            if label not in self.folders:
+                self.folders = self._find_folders(conn)
+            for _ in range(2):
+                if self.selected != (conn, label):
+                    if not self._select(conn, label):
+                        raise MailError("That folder no longer exists.")
+                    self.selected = (conn, label)
+                data = check(conn.uid("FETCH", str(uid), "(BODY.PEEK[])"))
+                part = next((p for p in data if isinstance(p, tuple)), None)
+                if part is not None:
+                    return part[1]
+                self.selected = None             # a message newer than the open folder knows
+            raise MailError("That message is no longer on the server.")
+        return self.session(work)
+
     def message(self, label, uid):
-        """The full message, from the cache if it was opened before."""
+        """The full message, from the cache if it is already here."""
         row = self.cache.run("SELECT raw FROM bodies WHERE account=? AND folder=? AND uid=?",
                              (self.address, label, uid))
         if row:
             raw = self.cache.unlock(row[0]["raw"])
         else:
-            def work(conn):
-                if not self._select(conn, label):
-                    raise MailError("That folder no longer exists.")
-                data = check(conn.uid("FETCH", str(uid), "(BODY.PEEK[])"))
-                part = next((p for p in data if isinstance(p, tuple)), None)
-                if part is None:
-                    raise MailError("That message is no longer on the server.")
-                return part[1]
-            raw = self.session(work)
-            self.cache.run("INSERT OR REPLACE INTO bodies VALUES(?,?,?,?)",
-                           (self.address, label, uid, self.cache.lock_up(raw)))
+            raw = self.reader()._download(label, uid)
+            self._keep(label, uid, raw)
         return email.message_from_bytes(raw, policy=policy.default)
+
+    def warm(self):
+        """Sign the reader in before it is needed."""
+        self.reader().session(lambda conn: conn.noop())
+
+    def download_ahead(self, label, uids):
+        """Store messages before they are opened. One at a time, leaving the connection free between."""
+        have = {r["uid"] for r in self.cache.run(
+            "SELECT uid FROM bodies WHERE account=? AND folder=?", (self.address, label))}
+        missing = [u for u in uids if u not in have]
+        if not missing:
+            return
+
+        def sizes(conn):
+            if not self._select(conn, label):
+                return {}
+            data = check(conn.uid("FETCH", ",".join(map(str, missing)), "(UID RFC822.SIZE)"))
+            found = {}
+            for line in data:
+                line = line[0] if isinstance(line, tuple) else line or b""
+                uid, size = re.search(rb"UID (\d+)", line), re.search(rb"RFC822\.SIZE (\d+)", line)
+                if uid and size:
+                    found[int(uid.group(1))] = int(size.group(1))
+            return found
+        known = self.session(sizes)
+        for uid in missing:
+            if known.get(uid, AHEAD_SIZE + 1) > AHEAD_SIZE:
+                continue
+
+            def one(conn, uid=uid):
+                if not self._select(conn, label):
+                    return None
+                data = check(conn.uid("FETCH", str(uid), "(BODY.PEEK[])"))
+                return next((p[1] for p in data if isinstance(p, tuple)), None)
+            raw = self.session(one)
+            if raw is not None:
+                self._keep(label, uid, raw)
+
+    def set_flag_later(self, label, uid, flag, on):
+        """Mark it here at once and tell the server in the background."""
+        column = {"Seen": "seen", "Flagged": "flagged"}[flag]
+        self.pending[(label, uid, column)] = on
+        self.cache.run(f"UPDATE messages SET {column}=? WHERE account=? AND folder=? AND uid=?",
+                       (on, self.address, label, uid))
+
+        def work():
+            try:
+                with self.lock:
+                    if self.pending.get((label, uid, column)) == on:
+                        self.set_flag(label, uid, flag, on)
+            except Exception:
+                pass                     # the next update shows what the server really has
+            finally:
+                self.pending.pop((label, uid, column), None)
+        thread = threading.Thread(target=work, daemon=True)
+        self.marking = [t for t in self.marking if t.is_alive()] + [thread]
+        thread.start()
 
     def set_flag(self, label, uid, flag, on):
         column = {"Seen": "seen", "Flagged": "flagged"}[flag]
@@ -734,7 +838,9 @@ class Mailbox:
         def work(conn):
             if self._select(conn, label, readonly=False):
                 check(conn.uid("STORE", str(uid), "+FLAGS" if on else "-FLAGS", "(\\" + flag + ")"))
-        self.session(work)
+        with self.lock:                          # a newer choice replaces one still waiting to be sent
+            self.pending.pop((label, uid, column), None)
+            self.session(work)
         self.cache.run(f"UPDATE messages SET {column}=? WHERE account=? AND folder=? AND uid=?",
                        (on, self.address, label, uid))
 
@@ -777,7 +883,10 @@ class Mailbox:
         def work(conn):
             data = check(conn.status("INBOX", "(UNSEEN)"))
             return int(re.search(rb"UNSEEN (\d+)", data[0]).group(1))
-        return self.session(work)
+        count = self.session(work)
+        reading = sum(1 for (label, _, column), on in list(self.pending.items())
+                      if label == "Inbox" and column == "seen" and on)
+        return max(0, count - reading)
 
     def send(self, msg):
         """Send, then keep a copy in Sent. Returns a warning if only the copy failed.
@@ -1113,6 +1222,29 @@ class Core:
             thread.join()
         return counts
 
+    def download_ahead(self, rows):
+        """After a list update: fetch the newest messages in the background so a click shows them at once."""
+        wanted = {}
+        for row in rows[:AHEAD]:
+            wanted.setdefault((row["account"], row["folder"]), []).append(row["uid"])
+        threads = []
+        for (account, label), uids in wanted.items():
+            box = self.boxes.get(account)
+            if not box or not box.ahead.acquire(blocking=False):
+                continue
+
+            def work(box=box, label=label, uids=uids):
+                try:
+                    box.warm()
+                    box.download_ahead(label, uids)
+                except Exception:
+                    pass                     # only a head start: opening still works without it
+                finally:
+                    box.ahead.release()
+            threads.append(threading.Thread(target=work, daemon=True))
+            threads[-1].start()
+        return threads
+
     # protection and filters
 
     def known(self):
@@ -1185,14 +1317,10 @@ class Core:
     def open(self, account, label, uid, remote=False):
         box = self.box(account)
         msg = box.message(label, uid)
-        warning = ""
         known = self.cache.run("SELECT seen, date FROM messages WHERE account=? AND folder=? AND uid=?",
                                (account, label, uid))
         if known and not known[0]["seen"]:
-            try:
-                box.set_flag(label, uid, "Seen", True)
-            except MailError as error:
-                warning = str(error)
+            box.set_flag_later(label, uid, "Seen", True)
         remote = bool(remote or self.preference(account, "images"))
         body, blocked = display_html(msg, remote)
         names = [n for n, _, _ in attachments(msg)]
@@ -1211,7 +1339,7 @@ class Core:
             "remote": remote,
             "from": header(msg, "From"), "to": header(msg, "To"), "cc": header(msg, "Cc"),
             "subject": header(msg, "Subject") or "(no subject)", "html": body, "blocked": blocked,
-            "date": known[0]["date"] if known else 0, "warning": warning,
+            "date": known[0]["date"] if known else 0,
             "attachments": [{"index": i, "name": n, "size": len(d)}
                             for i, (n, d, _) in enumerate(attachments(msg))],
         }

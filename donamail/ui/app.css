@@ -146,6 +146,26 @@ select { background:var(--field); border:1px solid var(--line); border-radius:6p
 dialog { border:1px solid var(--line); border-radius:12px; width:460px; max-height:86vh; padding:22px 24px; background:var(--bg); color:var(--ink); box-shadow:0 20px 60px #0005; }
 dialog.wide { width:720px; }
 dialog::backdrop { background:#0006; }
+/* dialogs sit below the blue bar, which stays usable through the strip they carry */
+dialog:modal { inset:48px 0 0 0; max-height:calc(100vh - 72px); }
+.dragStrip { position:fixed; top:0; left:0; right:0; height:48px; display:flex; justify-content:flex-end; app-region:drag; user-select:none; }
+.dragButtons { display:flex; app-region:no-drag; }
+.dragButtons button { width:46px; height:48px; border-radius:0; color:#fff; display:flex; align-items:center; justify-content:center; }
+.dragButtons button:hover { background:#fff2; }
+.dragButtons button:last-child:hover { background:#c42b1c; }
+#update { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--pale); padding:6px 14px; border-radius:8px; margin-bottom:8px; flex:none; }
+#update[hidden] { display:none; }
+#update span { margin-right:auto; font-weight:600; }
+.lookup { margin:-6px 0 0; }
+/* short screens: keep the form itself in view */
+@media (max-height:760px) {
+  .account .hero .heroIcon, .account .wStep > .hero p { display:none; }
+  .account .wStep { gap:8px; }
+  .wField input, .wField select { padding:6px 10px; }
+}
+.lookup.ok { color:#0b6a0b; }
+.lookup.warn { color:#b4570a; }
+.account .actions { position:sticky; bottom:-22px; background:var(--bg); padding:10px 0; }
 dialog h3 { margin:0 0 6px; font-size:18px; font-weight:600; }
 dialog p { margin:4px 0 10px; color:var(--grey); }
 .form { display:grid; grid-template-columns:130px 1fr; gap:10px 12px; align-items:center; margin:8px 0; }
@@ -243,7 +263,7 @@ button.toggle.on { background:var(--pale); color:var(--accent); font-weight:600;
 .sentence s { color:var(--grey); }
 
 /* signature designer */
-dialog:has(.sigBar) { width:1080px; max-width:96vw; max-height:94vh; }
+dialog:has(.sigBar) { width:1080px; max-width:96vw; }
 .sigBar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:4px 0 12px; }
 .pills { display:inline-flex; gap:2px; padding:3px; background:var(--canvas); border-radius:8px; flex-wrap:wrap; align-self:flex-start; }
 .pills button { padding:4px 12px; }
@@ -317,7 +337,7 @@ dialog:has(.sigBar) { width:1080px; max-width:96vw; max-height:94vh; }
 .ruleRow { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); padding:4px 0; }
 
 /* add account */
-dialog.account { width:640px; max-height:94vh; }
+dialog.account { width:640px; }
 .wizard .wStep { display:flex; flex-direction:column; gap:12px; }
 .wizard .wStep > * { flex:none; }
 .hero { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; }

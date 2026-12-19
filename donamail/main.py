@@ -12,11 +12,11 @@ from pathlib import Path
 
 import webview
 
-from donamail import ai, chrome, core, dav, live, pim, winui
+from donamail import ai, chrome, core, dav, discover, live, pim, update, winui
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 UI = ROOT / "donamail" / "ui"
-VERSION = "2.1"
+VERSION = "2.2"
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
           ".webp": "image/webp", ".bmp": "image/bmp"}
 MEDIA = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",
@@ -58,6 +58,7 @@ class Api:
         engine.known = lambda: {c["name"].lower(): {e.lower() for e in c["emails"]} for c in self._book.contacts()
                                 if c["name"] and c["emails"]}
         self._sync = dav.Syncer(engine, self._book, self._live.queue.put)
+        self._update = None
         self._views = engine.data_dir / "view"
         shutil.rmtree(self._views, ignore_errors=True)      # copies made for viewing last time
 
@@ -94,6 +95,24 @@ class Api:
     def do_forget(self):
         self._core.forget_passwords()
         self._live.restart()
+
+    def do_discover(self, address):
+        return discover.find(address)
+
+    def do_update_check(self, asked=False):
+        if not (asked or self._core.settings["updates"]):
+            return None
+        self._update = update.check(VERSION)
+        return self._update and {k: self._update[k] for k in ("version", "notes", "url")}
+
+    def do_update_install(self):
+        if not self._update:
+            raise core.MailError("Check for updates first.")
+        if not getattr(sys, "frozen", False):          # run from the source: the release page has it
+            webbrowser.open(self._update["url"])
+            return
+        update.install_after_exit(update.download(self._update))
+        chrome.command(self._window, "close")
 
     def do_add_account(self, info, password):
         self._core.add_account(info, password)
@@ -137,7 +156,10 @@ class Api:
         return saved + seen
 
     def do_list(self, account, label, limit, query, sync):
-        return self._core.list(account, label, limit, query, sync)
+        result = self._core.list(account, label, limit, query, sync)
+        if sync and not result["errors"]:
+            self._core.download_ahead(result["rows"])
+        return result
 
     def do_unread(self):
         return self._core.unread()
@@ -427,6 +449,7 @@ def create(engine, notify=None):
     api._window = webview.create_window("Dona Mail", html=page(), js_api=api, width=1360, height=860,
                                         min_size=(900, 560), text_select=True)
     api._window.events.loaded += lambda: _menus(api._window)
+    api._window.events.loaded += lambda: chrome.fit(api._window)
     api._window.events.loaded += lambda: chrome.remove_title_bar(api._window)
 
     def closing():

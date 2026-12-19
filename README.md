@@ -37,6 +37,9 @@ There is also a [native Android app](#android), not yet on Google Play.
 
 **Email**
 - IMAP and SMTP with SSL/TLS or STARTTLS; unencrypted connections are not offered
+- Server settings found from your email address, with manual entry when they cannot be
+- Messages open at once: recent mail is downloaded ahead and kept encrypted on your PC
+- Tells you when a new version is out and installs it when you choose
 - Search, folders, favourites, drag and drop, flags, drafts that save themselves
 - Rich text and HTML compose, templates for email signatures, grammar check
 - Built-in viewer for pictures, PDF, audio, video and calendar invitations
@@ -92,7 +95,14 @@ it, [PUBLISH.md](android/PUBLISH.md).
 
 Dona Mail has no server of its own and collects nothing. Your mail goes only to your mail provider.
 Data is sent elsewhere only when you use an optional feature: the grammar check (LanguageTool), an AI
-service you set up, or phone sync with your own server. Data stays in `%LOCALAPPDATA%\DonaMail`;
+service you set up, or phone sync with your own server. Two other things use the internet:
+
+- When you add an account from a provider the app does not know, the domain of your address (the part
+  after @) is used to ask the domain's own servers, Mozilla Thunderbird's settings list and
+  Cloudflare's DNS service for the server settings. Your address and password are not sent to them.
+- The app asks GitHub whether there is a newer version. Turn this off under Settings if you prefer.
+
+ Data stays in `%LOCALAPPDATA%\DonaMail`;
 uninstalling leaves that folder in place.
 
 ## Limits

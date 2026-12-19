@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2 (19 December 2026)
+
+### Faster
+- Messages open at once: recent mail is downloaded ahead of time, and opening no longer waits for the
+  list to finish updating or for the server to mark it as read
+- Delete, archive, flag and mark as read change on screen immediately
+
+### New
+- Server settings are found from your email address; type them by hand when they cannot be
+- The installed app checks for new versions and can download and install them. Version 2.1 cannot do
+  this, so install 2.2 once by hand.
+
+### Fixed
+- The window could not be moved, minimised or closed while Add account or another dialog was open
+- On small or scaled screens the window and Add account did not fit
 ## 2.1 (19 December 2026): first public release
 
 ### New

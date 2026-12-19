@@ -120,9 +120,18 @@ function modal(title, content, { ok = "OK", cancel = "Cancel", wide = false } = 
         el("button", { type: "submit", className: "primary", textContent: ok })));
     form.onsubmit = (event) => { event.preventDefault(); answer = true; box.close(); };
     box.addEventListener("close", () => done(answer), { once: true });
-    box.replaceChildren(form);
+    box.replaceChildren(form, windowStrip());
     box.showModal();
   });
+}
+
+// A dialog covers the blue bar, so it brings its own strip to move and close the window by.
+function windowStrip() {
+  const button = (title, name, run) => btn("", () => run().catch(fail), { name, title });
+  return el("div", { className: "dragStrip" }, el("span", { className: "dragButtons" },
+    button("Minimise", "winMin", () => windowButton("minimise")),
+    button("Maximise or restore", "winMax", () => windowButton($("maximise").dataset.window)),
+    button("Close", "winClose", () => windowButton("close"))));
 }
 
 const formRow = (label, input) => [el("label", { textContent: label }), input];
@@ -163,11 +172,11 @@ const PASSWORD_NOTES = {
   outlook: "Microsoft no longer accepts passwords over IMAP for most accounts, so signing in will probably be refused.",
 };
 
-// One IMAP form: the address fills in the servers, which can always be corrected.
+// One IMAP form: the servers are found from the address and can always be typed by hand.
 function addAccount() {
   const box = $("dialog");
   if (box.open) return Promise.resolve();
-  let busy = false, closed = false, filled = "";
+  let busy = false, closed = false, filled = "", looked = "", looking = null, timer = 0;
   const field = (label, node, className = "") => el("label", { className: `wField ${className}` }, el("span", { textContent: label }), node);
   const address = input({ type: "email", id: "newAddress", placeholder: "you@example.com", autocomplete: "off" });
   const password = input({ type: "password", id: "newPassword" });
@@ -181,12 +190,15 @@ function addAccount() {
   const modes = [["ssl", "SSL/TLS"], ["starttls", "STARTTLS"]];
   const imapSecurity = select(modes, "ssl"), smtpSecurity = select(modes, "ssl"), username = input({ placeholder: "Leave empty to use the address" });
   const settings = [imapHost, imapPort, imapSecurity, smtpHost, smtpPort, smtpSecurity];
+  const current = () => settings.map((node) => node.value).join("|");
   const note = el("p", { className: "small", hidden: true });
+  const lookup = el("p", { className: "small lookup", role: "status", hidden: true });
+  const tell = (text, kind = "") => { lookup.textContent = text; lookup.className = `small lookup ${kind}`; lookup.hidden = !text; };
   const problem = el("div", { className: "wError", role: "alert", hidden: true });
   const say = (text) => { problem.textContent = text; problem.hidden = !text; };
   const next = el("button", { type: "submit", className: "primary wNext", textContent: "Sign in" });
-  const serverName = el("summary", { textContent: "Server settings" });
-  const serverBox = el("details", { className: "serverBox", open: true }, serverName,
+  const serverName = el("summary", { textContent: "Server settings (manual)" });
+  const serverBox = el("details", { className: "serverBox", open: false }, serverName,
     el("div", { className: "servers" },
       el("h4", { textContent: "Incoming mail (IMAP)" }), field("Server", imapHost), field("Port", imapPort), field("Security", imapSecurity),
       el("h4", { textContent: "Outgoing mail (SMTP)" }), field("Server", smtpHost), field("Port", smtpPort), field("Security", smtpSecurity),
@@ -194,8 +206,9 @@ function addAccount() {
   const form = el("form", { noValidate: true, className: "wizard" },
     el("div", { className: "wStep" },
       el("div", { className: "hero" }, el("span", { className: "heroIcon" }, icon("mail")), el("h3", { textContent: "Add your email account" }),
-        el("p", { textContent: "Connect any mailbox with IMAP and SMTP." })),
+        el("p", { textContent: "Server settings are found from your address." })),
       field("Email address", address),
+      lookup,
       el("label", { className: "wField" }, el("span", { textContent: "Password" }), el("div", { className: "withButton" }, password, reveal)),
       note, field("Your name", name),
       serverBox),
@@ -204,24 +217,60 @@ function addAccount() {
       el("span", { className: "safe" }, icon("lock"), el("span", { textContent: "Encrypted connection. Your password stays encrypted on this PC." })),
       btn("Cancel", () => box.close(), { className: "ghost" }), next));
 
-  const known = () => S.domains[(address.value.split("@")[1] || "").trim().toLowerCase()];
+  const domainOf = () => (address.value.trim().split("@")[1] || "").toLowerCase();
+  const known = () => S.domains[domainOf()];
+  // servers typed by hand are never overwritten
+  const untouched = () => (filled ? current() === filled : !imapHost.value && !smtpHost.value);
+  const fill = (values, source) => {
+    settings.forEach((node, i) => { node.value = values[i]; });
+    filled = current();
+    serverBox.open = false;
+    serverName.textContent = `Server settings (${values[0]})`;
+    tell(`✓ Settings found: ${source}.`, "ok");
+  };
+  const clear = () => {
+    if (!filled || current() !== filled) return;
+    for (const node of [imapHost, smtpHost]) node.value = "";
+    filled = "";
+    serverName.textContent = "Server settings (manual)";
+  };
+  // well-known providers need no lookup; others are looked up by their domain alone
+  const detect = () => {
+    clearTimeout(timer);
+    const domain = domainOf();
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(address.value.trim())) return Promise.resolve();
+    if (domain === looked) return looking || Promise.resolve();
+    looked = domain;
+    const key = known();
+    if (KNOWN_SERVERS[key]) {
+      if (untouched()) fill(KNOWN_SERVERS[key], "well-known provider");
+      return (looking = null) || Promise.resolve();
+    }
+    tell("Looking for the server settings…");
+    return (looking = api("discover", address.value.trim()).then((found) => {
+      if (domain !== looked || !untouched()) return tell("");
+      if (!found) {
+        serverBox.open = true;
+        return tell("Settings were not found automatically. Type them below; your provider lists them in its help pages.", "warn");
+      }
+      fill([found.imapHost, found.imapPort, found.imapSecurity, found.smtpHost, found.smtpPort, found.smtpSecurity], found.source);
+      if (found.username && !username.value) username.value = found.username;
+    }).catch(() => {
+      if (domain !== looked) return;
+      serverBox.open = true;
+      tell("Could not look up the settings. Type them below.", "warn");
+    }).finally(() => { looking = null; }));
+  };
   address.oninput = () => {
     say("");
-    const domain = (address.value.split("@")[1] || "").trim().toLowerCase();
-    const key = known();
-    note.textContent = PASSWORD_NOTES[key] || "";
+    note.textContent = PASSWORD_NOTES[known()] || "";
     note.hidden = !note.textContent;
-    if (!/\.[a-z]{2,}$/.test(domain)) return;
-    // servers typed by hand are never overwritten
-    if (filled && settings.map((node) => node.value).join("|") !== filled) return;
-    if (!filled && (imapHost.value || smtpHost.value)) return;
-    const values = KNOWN_SERVERS[key] || [`imap.${domain}`, 993, "ssl", `smtp.${domain}`, 465, "ssl"];
-    settings.forEach((node, i) => { node.value = values[i]; });
-    filled = values.join("|");
-    // nothing to check for a well-known provider, so the details are folded away
-    serverBox.open = !KNOWN_SERVERS[key];
-    serverName.textContent = KNOWN_SERVERS[key] ? `Server settings (${values[0]})` : "Server settings";
+    if (domainOf() !== looked) { looked = ""; clear(); tell(""); }
+    clearTimeout(timer);
+    if (KNOWN_SERVERS[known()]) detect();
+    else timer = setTimeout(detect, 900);
   };
+  address.onblur = detect;
 
   const finished = (added) => {
     form.replaceChildren(el("div", { className: "hero done" }, el("span", { className: "heroIcon ok" }, "✓"),
@@ -230,21 +279,30 @@ function addAccount() {
         el("button", { type: "button", className: "primary", id: "openInbox", textContent: "Open inbox", onclick: () => box.close() })));
   };
 
+  const wait = (text) => {
+    busy = Boolean(text);
+    next.disabled = busy;
+    next.classList.toggle("waiting", busy);
+    next.textContent = text || "Sign in";
+  };
+
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (busy) return;
     say("");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.value.trim())) return say("Type your full email address.");
     if (!password.value) return say("Type the password.");
-    if (!(imapHost.value.trim() && smtpHost.value.trim())) { serverBox.open = true; return say("Enter both server names."); }
+    if (!(imapHost.value.trim() && smtpHost.value.trim())) {
+      wait("Finding settings…");
+      await detect();
+      wait("");
+      if (!(imapHost.value.trim() && smtpHost.value.trim())) { serverBox.open = true; return say("Enter both server names."); }
+    }
     // a well-known provider is named as such only while its usual servers are kept
     const key = known();
-    const usual = KNOWN_SERVERS[key] && settings.map((node) => node.value).join("|") === KNOWN_SERVERS[key].join("|") && !username.value.trim();
+    const usual = KNOWN_SERVERS[key] && current() === KNOWN_SERVERS[key].join("|") && !username.value.trim();
     const provider = usual && key !== "outlook" ? key : "custom";
-    busy = true;
-    next.disabled = true;
-    next.classList.add("waiting");
-    next.textContent = "Signing in…";
+    wait("Signing in…");
     const added = address.value.trim().toLowerCase();
     try {
       await api("add_account", { address: address.value, name: name.value, provider, imapHost: imapHost.value, imapPort: imapPort.value,
@@ -257,27 +315,58 @@ function addAccount() {
       countUnread();
     } catch (error) {
       say(error.message);               // the form stays filled in so it can be corrected
+      serverBox.open = serverBox.open || !KNOWN_SERVERS[key];
     } finally {
-      busy = false;
-      next.disabled = false;
-      next.classList.remove("waiting");
-      next.textContent = "Sign in";
+      wait("");
     }
   };
 
   box.className = "wide account";
-  box.replaceChildren(form);
+  box.replaceChildren(form, windowStrip());
   box.showModal();
   address.focus();
   return new Promise((done) => {
     const ended = () => {
       if (box.open && form.isConnected) return;       // a late event from a window closed just before
       box.removeEventListener("close", ended);
+      clearTimeout(timer);
       closed = true;
       done();
     };
     box.addEventListener("close", ended);
   });
+}
+
+// ---------- updates ----------
+
+async function checkUpdates(asked = false) {
+  try {
+    const found = await api("update_check", asked);
+    if (!found) {
+      if (asked) toast(`Dona Mail ${S.version} is the latest version.`);
+      return;
+    }
+    if (!asked && S.laterUpdate === found.version) return;
+    const bar = $("update");
+    const install = btn("Update now", async () => {
+      install.disabled = true;
+      install.textContent = "Downloading…";
+      try {
+        await saveDraft();
+        await api("update_install");
+      } catch (error) {
+        install.disabled = false;
+        install.textContent = "Update now";
+        fail(error);
+      }
+    }, { className: "primary" });
+    bar.replaceChildren(el("span", { textContent: `Dona Mail ${found.version} is available. You have ${S.version}.` }), install,
+      btn("What's new", () => api("open_link", found.url).catch(fail), { className: "ghost" }),
+      btn("Later", () => { S.laterUpdate = found.version; bar.hidden = true; }, { className: "ghost" }));
+    bar.hidden = false;
+  } catch (error) {
+    if (asked) fail(error);             // a failed check at start is not worth a message
+  }
 }
 
 // ---------- about ----------
@@ -289,7 +378,8 @@ function about() {
   return modal("About Dona Mail", [el("div", { className: "hero" }, el("span", { className: "heroIcon" }, icon("mail")),
     el("h3", { textContent: `Dona Mail ${S.version}` }),
     el("p", { textContent: "A private, Outlook-style email client for Windows. Free and open source under the MIT licence." })),
-    el("div", { className: "bar center" }, link("Website and source", PROJECT), link("What's new", `${PROJECT}/releases`),
+    el("div", { className: "bar center" }, btn("Check for updates", () => { $("dialog").close(); checkUpdates(true); }, { className: "ghost" }),
+      link("Website and source", PROJECT), link("What's new", `${PROJECT}/releases`),
       link("Report a problem", `${PROJECT}/issues`))], { ok: "Close", cancel: "" });
 }
 
@@ -359,7 +449,8 @@ async function openSettings(tab = "Layout", address = null) {
       ...choice("Reading pane", "pane", [["right", "On the right"], ["bottom", "At the bottom"], ["off", "Hidden"]]),
       ...choice("Spacing", "density", [["comfortable", "Comfortable"], ["compact", "Compact"]]),
       ...check("Preview text", "preview"),
-      ...check("Show Favourites", "showFavourites")),
+      ...check("Show Favourites", "showFavourites"),
+      ...check("Check for new versions", "updates")),
     el("p", { className: "small", textContent: "Drag the gaps between the columns to change their width." })];
   };
 
@@ -746,18 +837,25 @@ async function openRow(row, remote = false) {
   drawList();
   $("content").classList.add("reading");
   if (S.draft) return drawReader();
-  $("reader").replaceChildren(el("div", { className: "empty", textContent: "Loading…" }));
+  // the heading is already known from the list, so it shows before the message itself
+  const waiting = setTimeout(() => {
+    if (key(S.current) === key(row)) $("reader").replaceChildren(el("div", { className: "message" },
+      el("h1", { textContent: row.subject }), el("p", { className: "small", textContent: person(row.sender).name }),
+      el("p", { textContent: row.preview }), el("div", { className: "empty", textContent: "Loading…" })));
+  }, 60);
   try {
     const message = await api("open", row.account, row.folder, row.uid, remote);
+    clearTimeout(waiting);
     if (key(S.current) !== key(row)) return;
     drawReader(message);
-    if (message.warning) toast(message.warning);
     if (!row.seen) {
       row.seen = 1;
       drawList();
-      countUnread();
+      if (row.folder === "Inbox" && S.unread?.[row.account] > 0) S.unread[row.account]--;
+      drawTree();
     }
   } catch (error) {
+    clearTimeout(waiting);
     if (key(S.current) !== key(row)) return;
     $("reader").replaceChildren(el("div", { className: "empty", textContent: error.message }));
     fail(error);
@@ -828,9 +926,6 @@ async function act(action, target = null, chosen = null) {
   if (action === "delete" && rows.some((r) => r.folder === "Trash") && !confirm("Delete permanently? This cannot be undone.")) return;
   const all = visibleRows(), at = all.findIndex((r) => key(r) === key(rows[0]));
   const moves = ["delete", "archive", "junk", "move"].includes(action);
-  try {
-    await api("act", rows.map((r) => [r.account, r.folder, r.uid]), action, target);
-  } catch (error) { load(true); return fail(error); }
   const done = new Set(rows.map(key));
   if (moves) {
     const reading = done.has(key(S.current));
@@ -850,6 +945,9 @@ async function act(action, target = null, chosen = null) {
     }
   }
   drawList();
+  try {
+    await api("act", rows.map((r) => [r.account, r.folder, r.uid]), action, target);
+  } catch (error) { load(true); return fail(error); }
   countUnread();
 }
 
@@ -1258,6 +1356,8 @@ async function start() {
   else addAccount();
   api("watch").catch(fail);
   listen();
+  checkUpdates();
+  setInterval(checkUpdates, 6 * 60 * 60 * 1000);
   loadContacts();
   // a safety net behind the live connection, for folders other than the inbox
   setInterval(() => { if (S.signedIn && !S.query && !S.selected.size) { load(true); countUnread(); } }, 3 * 60 * 1000);

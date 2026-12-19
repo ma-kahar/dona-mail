@@ -56,6 +56,30 @@ def _handle(window):
     return window.native.Handle.ToInt64()
 
 
+def fit(window):
+    """A window larger than the screen cannot be reached to move it: keep it inside the free area."""
+    try:
+        from System import Action
+        from System.Drawing import Rectangle, Size
+        from System.Windows.Forms import Screen
+
+        def apply():
+            form = window.native
+            area = Screen.FromControl(form).WorkingArea
+            now = form.Bounds
+            if (now.Left >= area.Left and now.Top >= area.Top and now.Right <= area.Right
+                    and now.Bottom <= area.Bottom):
+                return
+            smallest = form.MinimumSize
+            form.MinimumSize = Size(min(smallest.Width, area.Width), min(smallest.Height, area.Height))
+            width, height = min(now.Width, area.Width), min(now.Height, area.Height)
+            form.Bounds = Rectangle(area.Left + (area.Width - width) // 2, area.Top + (area.Height - height) // 2,
+                                    width, height)
+        window.native.Invoke(Action(apply))
+    except Exception:
+        pass
+
+
 def remove_title_bar(window):
     try:
         from System import Action

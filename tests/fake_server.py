@@ -166,7 +166,9 @@ class Server:
                     if uid not in messages:
                         continue
                     flags, raw = messages[uid]
-                    if sub == "FETCH" and "BODY" not in args:
+                    if sub == "FETCH" and "RFC822.SIZE" in args:
+                        self.put(f"* {number} FETCH (UID {uid} RFC822.SIZE {len(raw)})")
+                    elif sub == "FETCH" and "BODY" not in args:
                         self.put(f"* {number} FETCH (UID {uid} FLAGS ({' '.join(flags)}))")
                     elif sub == "FETCH":
                         self.put(f"* {number} FETCH (UID {uid} FLAGS ({' '.join(flags)}) BODY[] {{{len(raw)}}}\r\n"

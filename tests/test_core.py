@@ -32,9 +32,15 @@ class MailTests(unittest.TestCase):
 
     def tearDown(self):
         for box in self.core.boxes.values():
+            self.settle(box)
             box.disconnect()
         self.core.cache.db.close()
         shutil.rmtree(self.folder, ignore_errors=True)
+
+    def settle(self, box):
+        """Wait for marks still on their way to the server."""
+        for thread in box.marking:
+            thread.join(10)
 
     def start(self):
         return core.Core(app_dir=self.folder, data_dir=self.folder / "data")
@@ -104,8 +110,28 @@ class MailTests(unittest.TestCase):
         self.inbox()
         message = self.core.open(ALEX, "Inbox", self.first)
         self.assertEqual([a["name"] for a in message["attachments"]], ["offer.pdf"])
+        self.settle(self.core.boxes[ALEX])
         self.assertIn("\\Seen", self.server.account(ALEX)["INBOX"][self.first][0])
         self.core.act(ALEX, "Inbox", self.first, "unread")
+        self.assertNotIn("\\Seen", self.server.account(ALEX)["INBOX"][self.first][0])
+
+    def test_downloaded_ahead_mail_opens_without_the_server(self):
+        rows = self.inbox()["rows"]
+        for thread in self.core.download_ahead(rows):
+            thread.join(10)
+        for box in self.core.boxes.values():
+            box.disconnect()
+        core.IMAP_PORT = 1                       # nothing listens here
+        self.assertIn("course starts", self.core.open(ALEX, "Inbox", self.first)["html"])
+        self.settle(self.core.boxes[ALEX])
+
+    def test_marking_unread_wins_over_the_mark_still_being_sent(self):
+        self.inbox()
+        box = self.core.boxes[ALEX]
+        with box.lock:                           # the background mark cannot start yet
+            self.core.open(ALEX, "Inbox", self.first)
+            self.core.act(ALEX, "Inbox", self.first, "unread")
+        self.settle(box)
         self.assertNotIn("\\Seen", self.server.account(ALEX)["INBOX"][self.first][0])
 
     def test_archive_delete_and_permanent_delete(self):
