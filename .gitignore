@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.exe
+*.log
+.venv/
+
+# local data that must never be committed
+Student-Emails.md
+*.db
+passwords.bin
+profiles.json
+settings.json

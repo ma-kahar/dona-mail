@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-SCRIPT_HASH' 'unsafe-eval'; img-src data: https: http:; media-src data:; frame-src 'self'">
+<title>Dona Mail</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+  <span class="brand"><button data-do="toggleTree" title="Shrink or widen the folder pane" data-icon="menu"></button><span class="logo" data-icon="logo"></span>Dona Mail</span>
+  <form id="searchForm"><span data-icon="search"></span><input id="search" type="search" placeholder="Search mail" autocomplete="off"></form>
+  <span class="headEnd"><button data-do="settings" title="Settings" data-icon="gear"></button>
+    <span class="windowButtons">
+      <button data-window="minimise" title="Minimise" data-icon="winMin"></button>
+      <button data-window="maximise" id="maximise" title="Maximise" data-icon="winMax"></button>
+      <button data-window="close" class="close" title="Close" data-icon="winClose"></button>
+    </span>
+  </span>
+</header>
+<div id="shell">
+  <nav id="rail">
+    <button class="on" data-do="mail" data-view="mail" title="Mail" data-icon="mail"></button>
+    <button data-do="calendar" data-view="calendar" title="Calendar" data-icon="calendar"></button>
+    <button data-do="people" data-view="people" title="Contacts" data-icon="people"></button>
+    <button data-do="addAccount" title="Add account" data-icon="userPlus"></button>
+    <button data-do="settings" title="Settings" data-icon="gear"></button>
+  </nav>
+  <div id="work">
+    <div id="mailView" class="view">
+    <nav id="ribbon">
+      <div class="ribbonTabs" role="tablist">
+        <button role="tab" data-tab="file">File</button>
+        <button role="tab" data-tab="home" class="on">Home</button>
+        <button role="tab" data-tab="send">Send / Receive</button>
+        <button role="tab" data-tab="folder">Folder</button>
+        <button role="tab" data-tab="view">View</button>
+        <button role="tab" data-tab="help">Help</button>
+        <span class="grow"></span>
+        <button data-do="ribbonSize" title="Show the ribbon larger or smaller"><span data-icon="chevron"></span></button>
+      </div>
+      <div class="ribbon" data-panel="file" hidden>
+          <div class="group"><div class="items">
+            <button data-do="addAccount" title="Add account"><span data-icon="userPlus"></span>Add account</button>
+            <button data-do="settings" title="Settings"><span data-icon="gear"></span>Settings</button>
+            <button data-do="signatures" title="Signatures"><span data-icon="pen"></span>Signatures</button>
+            <button data-do="signout" title="Sign out"><span data-icon="lock"></span>Sign out</button>
+          </div><div class="caption">Account</div></div>
+      </div>
+      <div class="ribbon" data-panel="home">
+          <div class="group"><div class="items">
+            <button data-do="new" title="New mail (Ctrl+N)" class="main"><span data-icon="compose"></span>New email</button>
+            <button data-do="newEvent" title="New event"><span data-icon="calendar"></span>New event</button>
+            <button data-do="newContact" title="New contact"><span data-icon="people"></span>New contact</button>
+          </div><div class="caption">New</div></div>
+          <div class="group"><div class="items">
+            <button data-do="delete" title="Delete"><span data-icon="trash"></span>Delete</button>
+            <button data-do="archive" title="Archive (E)"><span data-icon="archive"></span>Archive</button>
+            <button data-do="junk" title="Move to Junk Email"><span data-icon="junk"></span>Junk</button>
+            <button data-do="block" title="Block this sender"><span data-icon="shield"></span>Block</button>
+          </div><div class="caption">Delete</div></div>
+          <div class="group"><div class="items">
+            <button data-do="reply" title="Reply (Ctrl+R)"><span data-icon="reply"></span>Reply</button>
+            <button data-do="replyall" title="Reply all (Ctrl+Shift+R)"><span data-icon="replyAll"></span>Reply all</button>
+            <button data-do="forward" title="Forward (Ctrl+F)"><span data-icon="forward"></span>Forward</button>
+          </div><div class="caption">Respond</div></div>
+          <div class="group"><div class="items">
+            <button data-do="move" title="Move to folder"><span data-icon="folder"></span>Move to</button>
+          </div><div class="caption">Move</div></div>
+          <div class="group"><div class="items">
+            <button data-do="toggleRead" title="Read or unread (U)"><span data-icon="unread"></span>Unread / Read</button>
+            <button data-do="toggleFlag" title="Flag (Insert)"><span data-icon="flag"></span>Follow up</button>
+          </div><div class="caption">Tags</div></div>
+          <div class="group"><div class="items">
+            <button data-do="sync" title="Send and receive all folders (F5)"><span data-icon="sync"></span>Sync</button>
+          </div><div class="caption">Send / Receive</div></div>
+          <div class="group"><div class="items">
+            <button data-do="people" title="Address book"><span data-icon="people"></span>Address book</button>
+            <button data-do="signatures" title="Signature"><span data-icon="pen"></span>Signature</button>
+          </div><div class="caption">Find</div></div>
+      </div>
+      <div class="ribbon" data-panel="send" hidden>
+          <div class="group"><div class="items">
+            <button data-do="sync" title="F5"><span data-icon="sync"></span>Send / Receive all folders</button>
+            <button data-do="phoneSync" title="Phone sync"><span data-icon="phone"></span>Phone sync</button>
+          </div><div class="caption">Send / Receive</div></div>
+      </div>
+      <div class="ribbon" data-panel="folder" hidden>
+          <div class="group"><div class="items">
+            <button data-do="newFolder" title="New folder"><span data-icon="folderPlus"></span>New folder</button>
+          </div><div class="caption">New</div></div>
+          <div class="group"><div class="items">
+            <button data-do="favourite" title="Add or remove favourite"><span data-icon="star"></span>Add or remove favourite</button>
+          </div><div class="caption">Favourites</div></div>
+      </div>
+      <div class="ribbon" data-panel="view" hidden>
+          <div class="group"><div class="items">
+            <button data-do="paneRight" title="Right" data-state="pane:right"><span data-icon="paneRight"></span>Right</button>
+            <button data-do="paneBottom" title="Bottom" data-state="pane:bottom"><span data-icon="paneBottom"></span>Bottom</button>
+            <button data-do="paneOff" title="Off" data-state="pane:off"><span data-icon="paneOff"></span>Off</button>
+          </div><div class="caption">Reading pane</div></div>
+          <div class="group"><div class="items">
+            <button data-do="toggleTree" title="Folder pane"><span data-icon="menu"></span>Folder pane</button>
+            <button data-do="toggleFavourites" title="Show or hide Favourites" data-state="showFavourites:true"><span data-icon="star"></span>Favourites</button>
+            <button data-do="togglePreview" title="Preview text" data-state="preview:true"><span data-icon="bullets"></span>Preview text</button>
+            <button data-do="toggleCompact" title="Compact" data-state="density:compact"><span data-icon="numbers"></span>Compact</button>
+          </div><div class="caption">Layout</div></div>
+          <div class="group"><div class="items">
+            <button data-do="toggleDark" title="Dark mode" data-state="theme:dark"><span data-icon="moon"></span>Dark mode</button>
+          </div><div class="caption">Theme</div></div>
+      </div>
+      <div class="ribbon" data-panel="help" hidden>
+          <div class="group"><div class="items">
+            <button data-do="notifications" title="Notifications"><span data-icon="bell"></span>Notifications</button>
+            <button data-do="security" title="Security and filters"><span data-icon="shield"></span>Security</button>
+            <button data-do="privacy" title="Privacy"><span data-icon="lock"></span>Privacy</button>
+            <button data-do="about" title="About Dona Mail"><span data-icon="mail"></span>About</button>
+          </div><div class="caption">Help</div></div>
+      </div>
+    </nav>
+    <div id="banner" hidden></div>
+    <main>
+      <aside>
+        <div id="tree"></div>
+        <div class="foot">
+          <button data-do="addAccount"><span data-icon="plus"></span>Add account</button>
+          <button data-do="newFolder"><span data-icon="folderPlus"></span>New folder</button>
+        </div>
+      </aside>
+      <div class="split" data-split="folderWidth"></div>
+      <div id="content">
+        <section id="listPane">
+          <div class="listHead">
+            <h2 id="title">Inbox</h2>
+            <select id="filter" title="Filter"><option value="all">All</option><option value="unread">Unread</option><option value="flagged">Flagged</option></select>
+          </div>
+          <div id="list" tabindex="0" role="listbox" aria-multiselectable="true"></div>
+          <div id="status"></div>
+        </section>
+        <div class="split" data-split="listWidth"></div>
+        <section id="reader"></section>
+      </div>
+    </main>
+    </div>
+    <div id="calendarView" class="view" hidden></div>
+    <div id="peopleView" class="view" hidden></div>
+  </div>
+</div>
+<div id="viewer" hidden></div>
+<div id="menu" hidden></div>
+<div id="toast" hidden></div>
+<dialog id="dialog"></dialog>
+<script>/*JS*/</script>
+</body>
+</html>
